@@ -1,0 +1,441 @@
+﻿@{
+    ViewData["Title"] = "Code Merger Tool";
+    Layout = null; // Tắt Layout mặc định để tự quản lý full màn hình
+}
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Code Merger Pro</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        /* Thanh co kéo */
+        .resizer {
+            width: 6px;
+            background: #dee2e6;
+            cursor: col-resize; /* Đổi icon chuột khi rê vào */
+            transition: background 0.2s;
+            flex: 0 0 auto;
+        }
+
+            .resizer:hover, .resizer.resizing {
+                background: #0d6efd; /* Màu xanh khi đang kéo */
+            }
+
+        /* Đảm bảo sidebar không bị co quá nhỏ */
+        .sidebar {
+            min-width: 200px;
+            max-width: 800px;
+            width: 350px; /* Chiều rộng mặc định */
+        }
+        body {
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f8f9fa;
+        }
+
+        /* Cấu trúc Layout */
+        .app-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .app-header {
+            flex: 0 0 auto;
+            padding: 10px 20px;
+            background: #343a40;
+            color: white;
+        }
+
+        .app-body {
+            flex: 1 1 auto;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Cột trái: Sidebar */
+        .sidebar {
+            width: 350px;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #dee2e6;
+            background: white;
+        }
+
+        .sidebar-config {
+            flex: 0 0 auto;
+            padding: 15px;
+            border-bottom: 1px solid #dee2e6;
+            background: #f1f3f5;
+        }
+
+        .sidebar-list {
+            flex: 1 1 auto;
+            overflow-y: auto;
+        }
+
+        /* Cột phải: Preview */
+        .preview-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+        }
+
+        .preview-header {
+            padding: 10px 20px;
+            border-bottom: 1px solid #dee2e6;
+            background: #e9ecef;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .preview-content {
+            flex: 1;
+            overflow: auto;
+            padding: 20px;
+            margin: 0;
+            background-color: #282c34;
+            color: #abb2bf;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 14px;
+            white-space: pre-wrap;
+        }
+
+        /* Table Styles */
+        .file-row {
+            cursor: pointer;
+            user-select: none;
+        }
+
+            .file-row:hover {
+                background-color: #e2e6ea;
+            }
+
+            .file-row.active {
+                background-color: #cfe2ff;
+            }
+
+        .file-path {
+            font-size: 0.85rem;
+            word-break: break-all;
+        }
+
+        /* Tiện ích */
+        .btn-remove {
+            padding: 0 5px;
+            line-height: 1;
+        }
+
+        textarea.ignore-box {
+            font-family: monospace;
+            font-size: 0.8rem;
+            height: 100px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <div class="app-header d-flex justify-content-between align-items-center">
+            <h4 class="m-0"><i class="bi bi-code-square me-2"></i>Code Merger Tool</h4>
+            <div>
+                <button id="btnMerge" class="btn btn-success btn-sm" disabled>
+                    <i class="bi bi-download me-1"></i> Merge & Tải về
+                </button>
+                <span id="loading" class="text-light ms-2 d-none">
+                    <div class="spinner-border spinner-border-sm" role="status"></div>
+                </span>
+            </div>
+        </div>
+
+        <div class="app-body">
+            <div class="sidebar">
+                <div class="sidebar-config">
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small">1. Chọn Folder Project</label>
+                        <input type="file" id="folderInput" class="form-control form-control-sm" webkitdirectory directory multiple />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small d-flex justify-content-between">
+                            <span>2. Ignore List</span>
+                            <a href="#" id="btnRefreshList" class="text-decoration-none" title="Áp dụng lại bộ lọc"><i class="bi bi-arrow-clockwise"></i> Lọc lại</a>
+                        </label>
+                        <textarea id="ignorePattern" class="form-control ignore-box" placeholder=".git&#10;node_modules&#10;bin">.git
+node_modules
+bin
+obj
+.vs
+.idea
+*.dll
+*.exe
+*.png
+*.jpg
+*.jpeg
+*.ico
+*.zip
+*.spec.ts</textarea>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        <small class="text-muted">Đã chọn: <strong id="fileCount" class="text-primary">0</strong> file</small>
+                    </div>
+                </div>
+
+                <div class="sidebar-list">
+                    <table class="table table-hover mb-0 w-100">
+                        <tbody id="filesTableBody">
+                            <tr>
+                                <td class="text-center text-muted small p-4">Chưa có file nào.<br>Vui lòng chọn folder.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="resizer" id="dragMe"></div>
+
+            <div class="preview-area">
+                <div class="preview-header">
+                    <span id="previewFileName"><i class="bi bi-file-earmark-text me-2"></i>Chưa chọn file để xem</span>
+                    <span id="previewFileSize" class="badge bg-secondary fw-normal"></span>
+                </div>
+                <pre class="preview-content" id="previewContent">// Nhấn đúp vào tên file bên trái để xem nội dung tại đây...</pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedFiles = []; // Mảng chứa các File object thực tế
+        let folderName = "";
+
+        const folderInput = document.getElementById('folderInput');
+        const filesTableBody = document.getElementById('filesTableBody');
+        const fileCountSpan = document.getElementById('fileCount');
+        const btnMerge = document.getElementById('btnMerge');
+        const ignoreInput = document.getElementById('ignorePattern');
+        const btnRefresh = document.getElementById('btnRefreshList');
+        const previewContent = document.getElementById('previewContent');
+        const previewFileName = document.getElementById('previewFileName');
+        const previewFileSize = document.getElementById('previewFileSize');
+
+        // --- 1. XỬ LÝ CHỌN FOLDER ---
+        folderInput.addEventListener('change', function(e) {
+            const rawFiles = Array.from(e.target.files);
+            if (rawFiles.length > 0) {
+                const firstPath = rawFiles[0].webkitRelativePath;
+                folderName = firstPath.split('/')[0];
+                processFiles(rawFiles);
+            }
+        });
+
+        // --- 2. XỬ LÝ LỌC FILE (IGNORE) ---
+        btnRefresh.addEventListener('click', function(e) {
+            e.preventDefault();
+            if (folderInput.files.length > 0) {
+                processFiles(Array.from(folderInput.files));
+            }
+        });
+
+        function processFiles(files) {
+            const ignorePatterns = ignoreInput.value.split('\n').map(s => s.trim()).filter(s => s !== "");
+            selectedFiles = [];
+
+            files.forEach(file => {
+                const path = file.webkitRelativePath;
+                if (!shouldIgnore(path, ignorePatterns)) {
+                    selectedFiles.push(file);
+                }
+            });
+
+            // Sắp xếp file theo tên đường dẫn cho dễ nhìn
+            selectedFiles.sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath));
+
+            renderTable();
+            // Reset preview
+            previewContent.textContent = "// Nhấn đúp vào tên file bên trái để xem nội dung tại đây...";
+            previewFileName.innerHTML = '<i class="bi bi-file-earmark-text me-2"></i>Chưa chọn file';
+            previewFileSize.textContent = "";
+        }
+
+        function shouldIgnore(path, patterns) {
+            return patterns.some(pattern => {
+                const cleanPattern = pattern.replace(/\./g, '\\.').replace(/\*/g, '.*');
+                const regex = new RegExp(cleanPattern, 'i');
+                return path.includes(pattern) || (pattern.includes('*') && regex.test(path));
+            });
+        }
+
+        // --- 3. HIỂN THỊ DANH SÁCH FILE ---
+        function renderTable() {
+            filesTableBody.innerHTML = '';
+
+            if (selectedFiles.length === 0) {
+                filesTableBody.innerHTML = '<tr><td class="text-center text-muted small p-3">Không tìm thấy file phù hợp.</td></tr>';
+                btnMerge.disabled = true;
+                fileCountSpan.innerText = 0;
+                return;
+            }
+
+            selectedFiles.forEach((file, index) => {
+                const tr = document.createElement('tr');
+                tr.className = 'file-row';
+                tr.setAttribute('data-index', index);
+
+                // Xử lý double click để xem file
+                tr.addEventListener('dblclick', function() {
+                    previewFile(index);
+                    // Highlight row
+                    document.querySelectorAll('.file-row').forEach(r => r.classList.remove('active'));
+                    tr.classList.add('active');
+                });
+
+                tr.innerHTML = `
+                    <td class="p-2 border-bottom">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="file-path text-break me-2">
+                                <i class="bi bi-file-earmark me-1 text-secondary"></i>
+                                ${file.webkitRelativePath}
+                            </div>
+                            <button class="btn btn-outline-danger btn-sm btn-remove border-0"
+                                    onclick="removeFile(event, ${index})" title="Xóa file này">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                        <div class="text-muted" style="font-size: 0.75rem; margin-left: 18px;">
+                            ${formatBytes(file.size)}
+                        </div>
+                    </td>
+                `;
+                filesTableBody.appendChild(tr);
+            });
+
+            fileCountSpan.innerText = selectedFiles.length;
+            btnMerge.disabled = false;
+        }
+
+        // --- 4. XEM TRƯỚC FILE (PREVIEW) ---
+        function previewFile(index) {
+            const file = selectedFiles[index];
+            if (!file) return;
+
+            previewFileName.innerHTML = `<i class="bi bi-eye me-2"></i>${file.webkitRelativePath}`;
+            previewFileSize.textContent = formatBytes(file.size);
+            previewContent.textContent = "Đang đọc file...";
+
+            // Kiểm tra sơ bộ xem có phải file text không (dựa trên đuôi file hoặc size)
+            if (file.size > 1024 * 1024 * 2) { // > 2MB
+                previewContent.textContent = "File quá lớn để xem trước (>2MB).";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                // Hiển thị nội dung text
+                previewContent.textContent = e.target.result;
+            };
+            reader.onerror = function() {
+                previewContent.textContent = "Không thể đọc file này (có thể là file binary hoặc bị lỗi).";
+            };
+            // Đọc file dưới dạng Text
+            reader.readAsText(file);
+        }
+
+        // --- 5. XÓA FILE THỦ CÔNG ---
+        window.removeFile = function(event, index) {
+            event.stopPropagation(); // Ngăn sự kiện click lan ra tr (tránh kích hoạt preview)
+            selectedFiles.splice(index, 1);
+            renderTable();
+        };
+
+        // --- 6. GỬI LÊN SERVER (MERGE) ---
+        btnMerge.addEventListener('click', async function() {
+            if (selectedFiles.length === 0) return;
+
+            const formData = new FormData();
+            formData.append("folderName", folderName);
+            selectedFiles.forEach(file => formData.append("files", file));
+
+            // UI Loading
+            btnMerge.disabled = true;
+            document.getElementById('loading').classList.remove('d-none');
+
+            try {
+                const response = await fetch('/Home/MergeFiles', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `merge_code_${folderName}.txt`;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    a.remove();
+                } else {
+                    alert("Lỗi server: " + await response.text());
+                }
+            } catch (error) {
+                console.error(error);
+                alert("Lỗi kết nối mạng.");
+            } finally {
+                btnMerge.disabled = false;
+                document.getElementById('loading').classList.add('d-none');
+            }
+        });
+
+        function formatBytes(bytes, decimals = 2) {
+            if (!+bytes) return '0 Bytes';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+        }
+                // --- XỬ LÝ RESIZE SIDEBAR ---
+        const resizer = document.getElementById('dragMe');
+        const sidebar = document.querySelector('.sidebar');
+
+        resizer.addEventListener('mousedown', function(e) {
+            e.preventDefault();
+
+            // Thêm class để đổi màu thanh khi đang kéo
+            resizer.classList.add('resizing');
+
+            // Thêm một lớp phủ toàn màn hình để tránh bị mất sự kiện chuột khi di chuyển vào iframe hoặc text selection
+            document.body.style.cursor = 'col-resize';
+
+            window.addEventListener('mousemove', mouseMoveHandler);
+            window.addEventListener('mouseup', mouseUpHandler);
+
+            function mouseMoveHandler(e) {
+                // Tính toán chiều rộng mới dựa trên vị trí chuột
+                const newWidth = e.clientX;
+
+                // Kiểm tra giới hạn (nằm trong min-width và max-width của CSS)
+                if (newWidth > 200 && newWidth < 800) {
+                    sidebar.style.width = `${newWidth}px`;
+                }
+            }
+
+            function mouseUpHandler() {
+                // Gỡ bỏ các sự kiện và class khi bỏ chuột ra
+                resizer.classList.remove('resizing');
+                document.body.style.cursor = 'default';
+
+                window.removeEventListener('mousemove', mouseMoveHandler);
+                window.removeEventListener('mouseup', mouseUpHandler);
+            }
+        });
+    </script>
+
+</body>
+</html>
